@@ -1,0 +1,98 @@
+package com.ultron.assistant.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
+    // Deliberately not saveable: the typed key must not be written to saved state.
+    var key by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf(vm.model) }
+    var voiceReply by remember { mutableStateOf(vm.voiceReply) }
+    var language by remember { mutableStateOf(vm.speechLanguage) }
+    var notes by remember { mutableStateOf(vm.notes()) }
+    var log by remember { mutableStateOf(vm.auditLog()) }
+
+    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("API key phone-e encrypted thake. Apnar message ar onumoti deya tool result Google Gemini-te jay.")
+        OutlinedTextField(
+            value = key,
+            onValueChange = { key = it },
+            label = { Text(if (vm.hasKey) "Notun API key (optional)" else "Gemini API key") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            value = model,
+            onValueChange = { model = it },
+            label = { Text("Model") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Uttor mukhe bolbe", Modifier.weight(1f))
+            Switch(checked = voiceReply, onCheckedChange = { voiceReply = it })
+        }
+        Row {
+            listOf("bn-BD" to "Bangla", "en-US" to "English").forEach { (tag, label) ->
+                TextButton(onClick = { language = tag }) {
+                    Text(if (language == tag) "[$label]" else label)
+                }
+            }
+        }
+        Button(
+            onClick = {
+                vm.saveSettings(key, model, voiceReply, language)
+                onSaved()
+            },
+            enabled = vm.hasKey || key.isNotBlank()
+        ) { Text("Save") }
+        if (vm.hasKey) TextButton(onClick = { vm.deleteKey() }) { Text("API key delete") }
+        TextButton(onClick = { vm.clearChat() }) { Text("Chat history delete") }
+
+        HorizontalDivider()
+        Text("Memory (${notes.size})")
+        notes.forEach { note ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(note.text, Modifier.weight(1f))
+                TextButton(onClick = {
+                    vm.forget(note.id)
+                    notes = vm.notes()
+                }) { Text("Delete") }
+            }
+        }
+
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Audit log", Modifier.weight(1f))
+            TextButton(onClick = {
+                vm.clearAudit()
+                log = vm.auditLog()
+            }) { Text("Muche din") }
+        }
+        val format = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+        log.forEach { (at, entry) -> Text(format.format(Date(at)) + "  " + entry) }
+    }
+}
