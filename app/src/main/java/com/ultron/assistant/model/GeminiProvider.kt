@@ -24,7 +24,11 @@ class GeminiProvider : ModelProvider {
         val body = JSONObject()
             .put("systemInstruction", instruction)
             .put("contents", contents)
-            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
+            .apply {
+                if (tools.length() > 0) {
+                    put("tools", JSONArray().put(JSONObject().put("functionDeclarations", tools)))
+                }
+            }
             .toString()
 
         return flow<ModelEvent> {

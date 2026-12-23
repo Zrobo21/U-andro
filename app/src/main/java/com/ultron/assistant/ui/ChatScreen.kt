@@ -1,5 +1,19 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +55,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var showSettings by rememberSaveable { mutableStateOf(!vm.hasKey) }
+    var showCommands by rememberSaveable { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.permissionResult(it)
     }
@@ -50,6 +65,9 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             launcher.launch(it)
         }
     }
+    val view = LocalView.current
+    val keepOn = vm.handsFree
+    SideEffect { view.keepScreenOn = keepOn }
     vm.confirmation?.let { detail ->
         AlertDialog(
             onDismissRequest = { vm.answer(false) },
@@ -59,7 +77,12 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             dismissButton = { TextButton(onClick = { vm.answer(false) }) { Text("Na") } }
         )
     }
-    Scaffold { inner ->
+    val night = Brush.verticalGradient(listOf(Color(0xFF1B1040), Color(0xFF080812), Color(0xFF04141C)))
+    Scaffold(
+        modifier = Modifier.background(night),
+        containerColor = Color.Transparent,
+        contentColor = Color(0xFFEDEBFF)
+    ) { inner ->
         Column(
             Modifier
                 .fillMaxSize()
@@ -71,12 +94,26 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(vm.listening, vm.speaking, vm.busy)
                 Spacer(Modifier.width(8.dp))
-                Text("ULTRON", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Text(
+                    "ULTRON",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        brush = Brush.horizontalGradient(listOf(Color(0xFF59E1FF), Color(0xFFC08BFF))),
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 4.sp
+                    ),
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(onClick = {
+                    showCommands = !showCommands
+                    showSettings = false
+                }) { Text(if (showCommands) "Chat" else "Commands") }
                 TextButton(onClick = { showSettings = !showSettings }) {
                     Text(if (showSettings) "Chat" else "Settings")
                 }
             }
-            if (showSettings) {
+            if (showCommands && !showSettings) {
+                Commands(vm) { showCommands = false }
+            } else if (showSettings) {
                 Settings(vm) { showSettings = false }
             } else {
                 Chat(vm, Modifier.weight(1f))
@@ -93,7 +130,13 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
     LaunchedEffect(vm.messages.size, lastText) {
         if (vm.messages.isNotEmpty()) list.scrollToItem(vm.messages.lastIndex, Int.MAX_VALUE)
     }
+    val clipboard = LocalClipboardManager.current
     Column(modifier) {
+        if (vm.messages.isEmpty()) {
+            listOf("Flashlight on koro", "Battery koto?", "5 minute timer dao").forEach {
+                TextButton(onClick = { vm.send(it) }, enabled = vm.hasKey) { Text(it) }
+            }
+        }
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -106,6 +149,7 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                 ) {
                     val colors = MaterialTheme.colorScheme
                     Card(
+                        shape = RoundedCornerShape(22.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
                                 message.isError -> colors.errorContainer
@@ -114,14 +158,26 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                             }
                         )
                     ) {
-                        Text(message.text.ifEmpty { "..." }, Modifier.padding(10.dp))
+                        Text(
+                            message.text.ifEmpty { "..." },
+                            Modifier
+                                .clickable { clipboard.setText(AnnotatedString(message.text)) }
+                                .padding(10.dp)
+                        )
                     }
                 }
             }
         }
+        val status = when {
+            vm.listening -> "Shunchi..."
+            vm.busy -> "Bhabchi..."
+            vm.speaking -> "Bolchi..."
+            else -> null
+        }
+        status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (vm.speaking || vm.listening) {
+            if (vm.handsFree || vm.speaking || vm.listening) {
                 TextButton(onClick = { vm.stop() }) { Text("Thamo") }
             } else {
                 TextButton(onClick = { vm.micTapped() }, enabled = vm.hasKey && !vm.busy) { Text("Mic") }
@@ -131,7 +187,14 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                 onValueChange = { input = it },
                 placeholder = { Text("Likhun...") },
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
-                maxLines = 4
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = {
+                    if (vm.hasKey && !vm.busy && input.isNotBlank()) {
+                        vm.send(input)
+                        input = ""
+                    }
+                })
             )
             if (vm.busy) {
                 Button(onClick = { vm.stop() }) { Text("Stop") }

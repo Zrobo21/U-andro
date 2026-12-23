@@ -1,5 +1,7 @@
 package com.ultron.assistant.ui
 
+import android.content.Intent
+import com.ultron.assistant.tools.TalkShortcut
 import android.Manifest
 import android.app.Application
 import android.content.pm.PackageManager
@@ -60,6 +62,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var permissionRequest by mutableStateOf<String?>(null)
         private set
+    var handsFree by mutableStateOf(false)
+        private set
     var notice by mutableStateOf<String?>(null)
         private set
 
@@ -67,8 +71,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         application,
         onListening = { listening = it },
         onSpeaking = { speaking = it },
-        onHeard = { send(it) },
-        onProblem = { notice = it }
+        onHeard = { heard(it) },
+        onProblem = {
+            handsFree = false
+            notice = it
+        },
+        onFinished = { viewModelScope.launch { if (handsFree) voice.listen(store.speechLanguage) } }
     )
 
     val model: String get() = store.model
@@ -114,13 +122,47 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         permissionRequest = null
     }
 
+    private fun heard(text: String) {
+        if (text.trim().lowercase() in listOf("stop", "bondho", "thamo", "থামো", "বন্ধ")) stop() else send(text)
+    }
+
+    fun endHandsFree() {
+        handsFree = false
+        if (listening) voice.stop()
+    }
+
+    var shortcut: Boolean
+        get() = store.shortcut
+        set(value) {
+            store.shortcut = value
+            TalkShortcut.update(getApplication(), value)
+        }
+
+    fun screenOffMode(on: Boolean) {
+        val app = getApplication<Application>()
+        val service = Intent(app, TalkService::class.java)
+        if (!on) {
+            app.stopService(service)
+            return
+        }
+        viewModelScope.launch {
+            if (ensurePermission(Manifest.permission.RECORD_AUDIO)) {
+                stop()
+                app.startForegroundService(service)
+            }
+        }
+    }
+
     fun micTapped() {
-        if (busy) return
+        if (busy || !hasKey) return
+        screenOffMode(false)
+        handsFree = true
         notice = null
         viewModelScope.launch {
             if (ensurePermission(Manifest.permission.RECORD_AUDIO)) {
                 voice.listen(store.speechLanguage)
             } else {
+                handsFree = false
                 notice = "Microphone permission chara voice cholbe na."
             }
         }
@@ -146,10 +188,12 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 converse(key, history, replyAt)
                 val reply = messages[replyAt]
                 database.addMessage(reply)
-                if (store.voiceReply) voice.speak(reply.text, store.speechLanguage)
+                val speaks = store.voiceReply && voice.speak(reply.text, store.speechLanguage)
+                if (!speaks && handsFree) voice.listen(store.speechLanguage)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                handsFree = false
                 val reason = e.message ?: "Internet connection check korun."
                 val partial = messages[replyAt].text
                 messages[replyAt] = ChatMessage(false, "$partial\n$reason".trim(), isError = true)
@@ -251,6 +295,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stop() {
+        handsFree = false
         voice.stop()
         approval?.cancel()
         permission?.cancel()

@@ -1,5 +1,12 @@
 package com.ultron.assistant.tools
 
+import android.os.StatFs
+import android.os.Build
+import android.net.ConnectivityManager
+import android.app.ActivityManager
+import android.provider.MediaStore
+import android.content.ClipboardManager
+import android.content.ClipData
 import android.app.SearchManager
 import android.content.Context
 import android.content.Intent
@@ -39,6 +46,32 @@ class ToolRunner(private val context: Context, private val database: Database) {
             )
             "set_volume" -> setVolume(args.getInt("percent"))
             "open_settings" -> openSettings(args.getString("screen"))
+            "open_url" -> args.getString("url").let {
+                if (it.startsWith("https://")) open(Intent(Intent.ACTION_VIEW, Uri.parse(it)), "Opened")
+                else "Failed: only https"
+            }
+            "navigate" -> open(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(args.getString("place")))), "Maps opened")
+            "youtube_search" -> open(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(args.getString("query")))),
+                "YouTube opened"
+            )
+            "share_text" -> open(
+                Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, args.getString("text")), "Share"),
+                "Share sheet opened"
+            )
+            "email_draft" -> open(
+                Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))
+                    .putExtra(Intent.EXTRA_EMAIL, arrayOf(args.getString("to")))
+                    .putExtra(Intent.EXTRA_SUBJECT, args.getString("subject"))
+                    .putExtra(Intent.EXTRA_TEXT, args.getString("body")),
+                "Draft opened; not sent"
+            )
+            "open_camera" -> open(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA), "Camera opened")
+            "copy_text" -> {
+                context.getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText("ULTRON", args.getString("text")))
+                "Copied"
+            }
             "flashlight" -> flashlight(args.getBoolean("on"))
             "media" -> media(args.getString("action"))
             "battery" -> "Battery: " + context.getSystemService(BatteryManager::class.java)
@@ -50,10 +83,97 @@ class ToolRunner(private val context: Context, private val database: Database) {
             "recall" -> database.notes(args.getString("query"))
                 .joinToString("\n") { it.text }
                 .ifEmpty { "Nothing found" }
-            else -> "Failed: unknown tool"
+            else -> extra(name, args.optString("q"))
         }
     } catch (e: Exception) {
         "Failed: ${e.message}"
+    }
+
+    private fun extra(name: String, q: String): String {
+        val e = Uri.encode(q)
+        fun view(url: String) = open(Intent(Intent.ACTION_VIEW, Uri.parse(url)), "Opened")
+        fun app(category: String) = open(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, category), "Opened")
+        fun screen(action: String) = open(Intent(action), "Screen opened")
+        val audio = context.getSystemService(AudioManager::class.java)
+        return when (name) {
+            "current_time" -> java.time.ZonedDateTime.now().toString()
+            "storage_info" -> "Free storage: ${StatFs(context.filesDir.path).availableBytes / 1_000_000} MB"
+            "ram_info" -> {
+                val info = ActivityManager.MemoryInfo()
+                context.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+                "Free RAM: ${info.availMem / 1_000_000} MB"
+            }
+            "network_info" ->
+                if (context.getSystemService(ConnectivityManager::class.java).activeNetwork != null) "Network connected"
+                else "No network"
+            "device_info" -> "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
+            "volume_level" -> "Volume ${audio.getStreamVolume(AudioManager.STREAM_MUSIC)} of ${audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)}"
+            "list_apps" -> context.packageManager
+                .queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .joinToString { it.loadLabel(context.packageManager).toString() }
+            "list_reminders" -> database.reminders()
+                .joinToString("\n") { "${it.id}: ${it.text} at ${java.util.Date(it.at)}" }
+                .ifEmpty { "No reminders" }
+            "delete_reminder" -> {
+                val id = q.toLongOrNull()
+                if (id == null || database.reminders().none { it.id == id }) "Failed: no such reminder"
+                else {
+                    Reminders.cancel(context, id)
+                    database.deleteReminder(id)
+                    "Reminder deleted"
+                }
+            }
+            "forget_memory" -> {
+                val found = if (q.isBlank()) emptyList() else database.notes(q)
+                if (found.size == 1) {
+                    database.forget(found[0].id)
+                    "Deleted: ${found[0].text}"
+                } else "Failed: ${found.size} matches, delete it in Settings"
+            }
+            "volume_step" -> {
+                val direction = when (q.lowercase()) {
+                    "up" -> AudioManager.ADJUST_RAISE
+                    "down" -> AudioManager.ADJUST_LOWER
+                    "mute" -> AudioManager.ADJUST_MUTE
+                    else -> return "Failed: use up, down or mute"
+                }
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI)
+                "Volume changed"
+            }
+            "open_calculator" -> app(Intent.CATEGORY_APP_CALCULATOR)
+            "open_gallery" -> app(Intent.CATEGORY_APP_GALLERY)
+            "open_contacts" -> app(Intent.CATEGORY_APP_CONTACTS)
+            "open_calendar" -> app(Intent.CATEGORY_APP_CALENDAR)
+            "open_messages" -> app(Intent.CATEGORY_APP_MESSAGING)
+            "open_files" -> app(Intent.CATEGORY_APP_FILES)
+            "open_music" -> app(Intent.CATEGORY_APP_MUSIC)
+            "open_browser" -> app(Intent.CATEGORY_APP_BROWSER)
+            "open_email" -> app(Intent.CATEGORY_APP_EMAIL)
+            "show_alarms" -> screen(AlarmClock.ACTION_SHOW_ALARMS)
+            "record_video" -> screen(MediaStore.INTENT_ACTION_VIDEO_CAMERA)
+            "add_contact" -> open(
+                Intent(Intent.ACTION_INSERT, ContactsContract.Contacts.CONTENT_URI)
+                    .putExtra(ContactsContract.Intents.Insert.NAME, q),
+                "Form opened; not saved yet"
+            )
+            "play_song" -> open(
+                Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).putExtra(SearchManager.QUERY, q),
+                "Music app asked to play"
+            )
+            "play_store_search" -> view("https://play.google.com/store/search?q=$e")
+            "wikipedia_search" -> view("https://en.wikipedia.org/w/index.php?search=$e")
+            "weather_search" -> view("https://www.google.com/search?q=weather+$e")
+            "news_search" -> view("https://news.google.com/search?q=$e")
+            "translate_text" -> view("https://translate.google.com/?sl=auto&tl=en&text=$e")
+            "directions" -> view("https://www.google.com/maps/dir/?api=1&destination=$e")
+            "whatsapp_draft" -> view("https://wa.me/?text=$e")
+            "airplane_settings" -> screen(Settings.ACTION_AIRPLANE_MODE_SETTINGS)
+            "location_settings" -> screen(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
+            "data_settings" -> screen(Settings.ACTION_DATA_USAGE_SETTINGS)
+            "battery_saver_settings" -> screen(Settings.ACTION_BATTERY_SAVER_SETTINGS)
+            "storage_settings" -> screen(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)
+            else -> "Failed: unknown tool"
+        }
     }
 
     private fun open(intent: Intent, success: String): String {

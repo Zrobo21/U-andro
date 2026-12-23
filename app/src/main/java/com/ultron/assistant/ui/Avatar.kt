@@ -1,5 +1,7 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -39,9 +41,11 @@ fun Avatar(listening: Boolean, speaking: Boolean, thinking: Boolean) {
 
 @Composable
 private fun Face(eye: Color, mouth: Float, glow: Float) {
-    Canvas(Modifier.size(56.dp)) {
+    Canvas(Modifier.size(68.dp)) {
         val w = size.width
-        drawCircle(Color(0xFF26262E))
+        drawCircle(Brush.radialGradient(listOf(eye.copy(alpha = 0.55f * glow), Color.Transparent)))
+        drawCircle(eye.copy(alpha = glow), radius = w * 0.46f, style = Stroke(w * 0.035f))
+        drawCircle(Color(0xFF141428), radius = w * 0.40f)
         drawCircle(eye.copy(alpha = glow), radius = w * 0.08f, center = Offset(w * 0.33f, w * 0.40f))
         drawCircle(eye.copy(alpha = glow), radius = w * 0.08f, center = Offset(w * 0.67f, w * 0.40f))
         drawRect(

@@ -16,7 +16,8 @@ class Voice(
     private val onListening: (Boolean) -> Unit,
     private val onSpeaking: (Boolean) -> Unit,
     private val onHeard: (String) -> Unit,
-    private val onProblem: (String) -> Unit
+    private val onProblem: (String) -> Unit,
+    private val onFinished: () -> Unit
 ) {
     private var recognizer: SpeechRecognizer? = null
     private var ready = false
@@ -25,7 +26,10 @@ class Voice(
     init {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = onSpeaking(true)
-            override fun onDone(utteranceId: String?) = onSpeaking(false)
+            override fun onDone(utteranceId: String?) {
+                onSpeaking(false)
+                onFinished()
+            }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) = onSpeaking(false)
             override fun onStop(utteranceId: String?, interrupted: Boolean) = onSpeaking(false)
@@ -67,10 +71,10 @@ class Voice(
         created.startListening(intent)
     }
 
-    fun speak(text: String, language: String) {
-        if (!ready) return
+    fun speak(text: String, language: String): Boolean {
+        if (!ready) return false
         tts.language = Locale.forLanguageTag(language)
-        tts.speak(text.take(3000), TextToSpeech.QUEUE_FLUSH, null, "reply")
+        return tts.speak(text.take(3000), TextToSpeech.QUEUE_FLUSH, null, "reply") == TextToSpeech.SUCCESS
     }
 
     fun stop() {

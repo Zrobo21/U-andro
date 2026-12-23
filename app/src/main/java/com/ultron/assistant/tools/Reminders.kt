@@ -1,5 +1,6 @@
 package com.ultron.assistant.tools
 
+import com.ultron.assistant.data.SecureStore
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
@@ -15,6 +16,15 @@ import com.ultron.assistant.data.Database
 import com.ultron.assistant.data.Reminder
 
 object Reminders {
+    fun cancel(context: Context, id: Long) {
+        PendingIntent.getBroadcast(
+            context,
+            id.toInt(),
+            Intent(context, ReminderReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )?.let { context.getSystemService(AlarmManager::class.java).cancel(it) }
+    }
+
     fun schedule(context: Context, reminder: Reminder) {
         val intent = Intent(context, ReminderReceiver::class.java)
             .putExtra("id", reminder.id)
@@ -39,6 +49,7 @@ class ReminderReceiver : BroadcastReceiver() {
         val database = Database.get(context)
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             // Alarms are lost on reboot, so set them again.
+            TalkShortcut.update(context, SecureStore(context).shortcut)
             database.reminders().forEach { Reminders.schedule(context, it) }
             return
         }

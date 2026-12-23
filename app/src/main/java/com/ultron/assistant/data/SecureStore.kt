@@ -30,6 +30,10 @@ class SecureStore(context: Context) {
         get() = prefs.getString("speech_language", "bn-BD") ?: "bn-BD"
         set(value) = prefs.edit().putString("speech_language", value).apply()
 
+    var shortcut: Boolean
+        get() = prefs.getBoolean("shortcut", false)
+        set(value) = prefs.edit().putBoolean("shortcut", value).apply()
+
     fun saveApiKey(apiKey: String) {
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val encrypted = cipher.doFinal(apiKey.toByteArray())

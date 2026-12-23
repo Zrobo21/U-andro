@@ -62,6 +62,19 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
                 }
             }
         }
+        var shortcut by remember { mutableStateOf(vm.shortcut) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Notification-e talk shortcut", Modifier.weight(1f))
+            Switch(checked = shortcut, onCheckedChange = {
+                shortcut = it
+                vm.shortcut = it
+            })
+        }
+        Text("Screen-off mode (test): \"Ultron\" bole proshno korun. Battery beshi khoroch hoy.")
+        Row {
+            Button(onClick = { vm.screenOffMode(true) }, enabled = vm.hasKey) { Text("Chalu") }
+            TextButton(onClick = { vm.screenOffMode(false) }) { Text("Bondho") }
+        }
         Button(
             onClick = {
                 vm.saveSettings(key, model, voiceReply, language)
