@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
         locked = vm.appLock
         if (savedInstanceState == null) talkIfAsked(intent)
         if (locked) askUnlock()
-                setContent {
+        setContent {
             val dark = darkColorScheme(
                 primary = Color(0xFF59E1FF),
                 primaryContainer = Color(0xFF3B2A86),
