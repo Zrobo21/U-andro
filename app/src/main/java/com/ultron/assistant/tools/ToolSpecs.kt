@@ -70,6 +70,7 @@ object ToolSpecs {
         ToolSpec("data_settings", "Open mobile data usage", emptyMap(), confirm = false),
         ToolSpec("battery_saver_settings", "Open battery saver settings", emptyMap(), confirm = false),
         ToolSpec("storage_settings", "Open storage settings", emptyMap(), confirm = false),
+        ToolSpec("ring_phone", "Ring loudly for 10 seconds to find the phone", confirm = false),
         ToolSpec("flashlight", "Turn the flashlight on or off", mapOf("on" to "boolean"), confirm = false),
         ToolSpec("media", "Control music: play_pause, next or previous", mapOf("action" to "string"), confirm = false),
         ToolSpec("battery", "Read the battery level", confirm = false),

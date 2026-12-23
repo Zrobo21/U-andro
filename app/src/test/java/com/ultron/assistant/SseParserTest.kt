@@ -1,5 +1,6 @@
 package com.ultron.assistant
 
+import com.ultron.assistant.tools.LocalCommands
 import com.ultron.assistant.data.ftsQuery
 import com.ultron.assistant.model.SseParser
 import com.ultron.assistant.tools.ToolSpecs
@@ -30,6 +31,16 @@ class SseParserTest {
             .forEach { assertTrue(it, ToolSpecs.find(it)!!.confirm) }
         assertFalse(ToolSpecs.find("battery")!!.confirm)
         assertEquals(ToolSpecs.all.size, ToolSpecs.declarations().length())
+    }
+
+    @Test
+    fun localCommandsStayLocal() {
+        assertEquals("read_sms", LocalCommands.parse("SMS porao")?.tool)
+        assertEquals("dial", LocalCommands.parse("call 01700000000")?.tool)
+        assertNull(LocalCommands.parse("how do I write a good sms?"))
+        assertEquals("my_vault", LocalCommands.parse("vault dekhao")?.tool)
+        assertEquals("my_call", LocalCommands.parse("call vai")?.tool)
+        assertEquals("OTP ••••", LocalCommands.maskCodes("OTP 482913"))
     }
 
     @Test

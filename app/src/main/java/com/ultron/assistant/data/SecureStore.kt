@@ -34,6 +34,10 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean("shortcut", false)
         set(value) = prefs.edit().putBoolean("shortcut", value).apply()
 
+    var appLock: Boolean
+        get() = prefs.getBoolean("app_lock", false)
+        set(value) = prefs.edit().putBoolean("app_lock", value).apply()
+
     fun saveApiKey(apiKey: String) {
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val encrypted = cipher.doFinal(apiKey.toByteArray())
@@ -50,6 +54,28 @@ class SecureStore(context: Context) {
         cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
         String(cipher.doFinal(data))
     }.getOrNull()
+
+    /** Any private text, encrypted with the same Keystore key. */
+    fun put(name: String, value: String) {
+        val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
+        val data = cipher.doFinal(value.toByteArray())
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
+            Base64.encodeToString(data, Base64.NO_WRAP)
+        prefs.edit().putString("x_$name", packed).apply()
+    }
+
+    /** Empty when nothing is saved. Throws if saved data cannot be read, so it is not overwritten. */
+    fun get(name: String): String {
+        val packed = prefs.getString("x_$name", null) ?: return ""
+        val (iv, data) = packed.split(":").map { Base64.decode(it, Base64.NO_WRAP) }
+        val cipher = Cipher.getInstance(TRANSFORM)
+        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(data))
+    }
+
+    var autoDelete: Boolean
+        get() = prefs.getBoolean("auto_delete", false)
+        set(value) = prefs.edit().putBoolean("auto_delete", value).apply()
 
     fun clearApiKey() = prefs.edit().remove("iv").remove("data").apply()
 

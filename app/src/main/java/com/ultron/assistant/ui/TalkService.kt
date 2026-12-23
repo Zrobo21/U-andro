@@ -1,5 +1,7 @@
 package com.ultron.assistant.ui
 
+import com.ultron.assistant.tools.ToolRunner
+import com.ultron.assistant.data.Database
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -89,6 +91,11 @@ class TalkService : Service() {
         val store = SecureStore(this)
         val key = store.apiKey()
         val called = text.contains("ultron", true) || text.contains("আলট্রন")
+        if (called && listOf("ring", "kothay", "কোথায়").any { text.contains(it, true) }) {
+            ToolRunner(this, Database.get(this)).run("ring_phone", JSONObject())
+            handler.postDelayed({ listenSoon() }, 11_000)
+            return
+        }
         if (!called || key == null) {
             listenSoon()
             return

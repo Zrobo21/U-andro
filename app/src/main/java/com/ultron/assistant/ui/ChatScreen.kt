@@ -1,5 +1,15 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.remember
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
@@ -66,6 +76,10 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         }
     }
     val view = LocalView.current
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(vm.listening) {
+        if (vm.listening) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
     val keepOn = vm.handsFree
     SideEffect { view.keepScreenOn = keepOn }
     vm.confirmation?.let { detail ->
@@ -77,15 +91,43 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
             dismissButton = { TextButton(onClick = { vm.answer(false) }) { Text("Na") } }
         )
     }
-    val night = Brush.verticalGradient(listOf(Color(0xFF1B1040), Color(0xFF080812), Color(0xFF04141C)))
+    val isDark = isSystemInDarkTheme()
+    val night = Brush.verticalGradient(
+        if (isDark) listOf(Color(0xFF1B1040), Color(0xFF080812), Color(0xFF04141C))
+        else listOf(Color(0xFFEDE7FF), Color(0xFFFFFFFF), Color(0xFFE3F7FF))
+    )
     Scaffold(
-        modifier = Modifier.background(night),
+        modifier = Modifier.background(night).drawBehind {
+            // Soft static glows: no animation, so no extra battery use.
+            listOf(Offset(0f, size.height * 0.15f) to Color(0xFF7C4DFF), Offset(size.width, size.height * 0.75f) to Color(0xFF00E5FF))
+                .forEach { (at, color) ->
+                    drawCircle(
+                        Brush.radialGradient(listOf(color.copy(alpha = 0.22f), Color.Transparent), at, size.width),
+                        size.width,
+                        at
+                    )
+                }
+        },
         containerColor = Color.Transparent,
-        contentColor = Color(0xFFEDEBFF)
+        contentColor = if (isDark) Color(0xFFEDEBFF) else Color(0xFF15122B)
     ) { inner ->
+        var dragged by remember { mutableStateOf(0f) }
         Column(
             Modifier
                 .fillMaxSize()
+                .pointerInput(Unit) {
+                    // Swipe right: commands. Swipe left: settings. Opposite swipe: back to chat.
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragged = 0f },
+                        onDragEnd = {
+                            if (dragged > 150f) {
+                                if (showSettings) showSettings = false else showCommands = true
+                            } else if (dragged < -150f) {
+                                if (showCommands) showCommands = false else showSettings = true
+                            }
+                        }
+                    ) { _, amount -> dragged += amount }
+                }
                 .padding(inner)
                 .consumeWindowInsets(inner)
                 .imePadding()
@@ -97,7 +139,8 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 Text(
                     "ULTRON",
                     style = MaterialTheme.typography.headlineSmall.copy(
-                        brush = Brush.horizontalGradient(listOf(Color(0xFF59E1FF), Color(0xFFC08BFF))),
+                        brush = Brush.horizontalGradient(if (isDark) listOf(Color(0xFF59E1FF), Color(0xFFC08BFF))
+                            else listOf(Color(0xFF00658A), Color(0xFF5B3FD1))),
                         fontWeight = FontWeight.Black,
                         letterSpacing = 4.sp
                     ),
@@ -133,8 +176,8 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
     val clipboard = LocalClipboardManager.current
     Column(modifier) {
         if (vm.messages.isEmpty()) {
-            listOf("Flashlight on koro", "Battery koto?", "5 minute timer dao").forEach {
-                TextButton(onClick = { vm.send(it) }, enabled = vm.hasKey) { Text(it) }
+            listOf("torch on", "sms porao", "expense list", "timer 5 min").forEach {
+                TextButton(onClick = { vm.send(it) }, enabled = !vm.busy) { Text(it) }
             }
         }
         LazyColumn(
@@ -149,7 +192,9 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                 ) {
                     val colors = MaterialTheme.colorScheme
                     Card(
+                        modifier = Modifier.animateContentSize(),
                         shape = RoundedCornerShape(22.dp),
+                        border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0x9959E1FF), Color(0x66C08BFF)))),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
                                 message.isError -> colors.errorContainer
@@ -161,7 +206,7 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                         Text(
                             message.text.ifEmpty { "..." },
                             Modifier
-                                .clickable { clipboard.setText(AnnotatedString(message.text)) }
+                                .clickable(enabled = !message.local) { clipboard.setText(AnnotatedString(message.text)) }
                                 .padding(10.dp)
                         )
                     }
@@ -174,13 +219,14 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
             vm.speaking -> "Bolchi..."
             else -> null
         }
+        if (vm.listening || vm.speaking) Waveform()
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
         vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (vm.handsFree || vm.speaking || vm.listening) {
                 TextButton(onClick = { vm.stop() }) { Text("Thamo") }
             } else {
-                TextButton(onClick = { vm.micTapped() }, enabled = vm.hasKey && !vm.busy) { Text("Mic") }
+                TextButton(onClick = { vm.micTapped() }, enabled = !vm.busy) { Text("Mic") }
             }
             OutlinedTextField(
                 value = input,
@@ -188,9 +234,10 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                 placeholder = { Text("Likhun...") },
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 maxLines = 4,
+                shape = RoundedCornerShape(28.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = {
-                    if (vm.hasKey && !vm.busy && input.isNotBlank()) {
+                    if (!vm.busy && input.isNotBlank()) {
                         vm.send(input)
                         input = ""
                     }
@@ -204,7 +251,7 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                         vm.send(input)
                         input = ""
                     },
-                    enabled = input.isNotBlank() && vm.hasKey
+                    enabled = input.isNotBlank()
                 ) { Text("Send") }
             }
         }

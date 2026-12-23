@@ -1,5 +1,10 @@
 package com.ultron.assistant.tools
 
+import android.provider.Telephony
+import android.os.Looper
+import android.os.Handler
+import android.media.RingtoneManager
+import android.media.AudioAttributes
 import android.os.StatFs
 import android.os.Build
 import android.net.ConnectivityManager
@@ -72,6 +77,13 @@ class ToolRunner(private val context: Context, private val database: Database) {
                     .setPrimaryClip(ClipData.newPlainText("ULTRON", args.getString("text")))
                 "Copied"
             }
+            "ring_phone" -> {
+                val tone = RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
+                tone.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).build()
+                tone.play()
+                Handler(Looper.getMainLooper()).postDelayed({ tone.stop() }, 10_000)
+                "Ringing"
+            }
             "flashlight" -> flashlight(args.getBoolean("on"))
             "media" -> media(args.getString("action"))
             "battery" -> "Battery: " + context.getSystemService(BatteryManager::class.java)
@@ -87,6 +99,20 @@ class ToolRunner(private val context: Context, private val database: Database) {
         }
     } catch (e: Exception) {
         "Failed: ${e.message}"
+    }
+
+    fun readSms(): String {
+        val cursor = context.contentResolver.query(
+            Telephony.Sms.Inbox.CONTENT_URI, arrayOf("address", "body"), null, null, "date DESC"
+        ) ?: return "Failed: cannot read SMS"
+        val found = cursor.use { c ->
+            buildList {
+                while (c.moveToNext() && size < 5) {
+                    add("${c.getString(0)}: ${LocalCommands.maskCodes(c.getString(1) ?: "")}")
+                }
+            }
+        }
+        return found.joinToString("\n\n").ifEmpty { "No SMS" }
     }
 
     private fun extra(name: String, q: String): String {

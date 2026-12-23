@@ -75,6 +75,24 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
             Button(onClick = { vm.screenOffMode(true) }, enabled = vm.hasKey) { Text("Chalu") }
             TextButton(onClick = { vm.screenOffMode(false) }) { Text("Bondho") }
         }
+        var autoDelete by remember { mutableStateOf(vm.autoDelete) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("App notun kore khulle chat muche dao", Modifier.weight(1f))
+            Switch(checked = autoDelete, onCheckedChange = {
+                autoDelete = it
+                vm.autoDelete = it
+            })
+        }
+        Text("Personal: expense 50 cha, expense list, habit pani, habit list, vault save ..., vault dekhao, relation vai 017..., call vai, sos number 017..., sos, 5 km")
+        var lock by remember { mutableStateOf(vm.appLock) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("App lock (screen PIN/fingerprint), screenshot bondho", Modifier.weight(1f))
+            Switch(checked = lock, onCheckedChange = {
+                lock = it
+                vm.appLock = it
+            })
+        }
+        Text("Local command (Gemini-te jay na): sms porao, sms <number> <lekha>, call <number>, contact <naam>, torch on, battery, timer 5 min, open <app>")
         Button(
             onClick = {
                 vm.saveSettings(key, model, voiceReply, language)
