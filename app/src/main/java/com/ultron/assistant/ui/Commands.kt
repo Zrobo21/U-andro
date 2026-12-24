@@ -80,7 +80,7 @@ fun Commands(vm: ChatViewModel, onPicked: () -> Unit) {
                         vm.send(prompt)
                         onPicked()
                     },
-                    enabled = vm.hasKey && !vm.busy,
+                    enabled = !vm.busy,
                     shape = RoundedCornerShape(18.dp),
                     color = Color(0x3359E1FF),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))

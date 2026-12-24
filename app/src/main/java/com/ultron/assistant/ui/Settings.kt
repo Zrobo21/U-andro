@@ -1,5 +1,6 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,14 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
     var language by remember { mutableStateOf(vm.speechLanguage) }
     var notes by remember { mutableStateOf(vm.notes()) }
     var log by remember { mutableStateOf(vm.auditLog()) }
+    var keyStatus by remember { mutableStateOf("") }
+
+    // A fully typed key is kept even if the user leaves without pressing Save.
+    DisposableEffect(Unit) {
+        onDispose {
+            if (key.trim().length >= 30) vm.saveKey(key)
+        }
+    }
 
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("API key phone-e encrypted thake. Apnar message ar onumoti deya tool result Google Gemini-te jay.")
@@ -44,20 +53,41 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+        Button(
+            onClick = {
+                if (vm.saveKey(key)) {
+                    key = ""
+                    keyStatus = "✅ Key save holo"
+                } else {
+                    keyStatus = "❌ Key save hoy ni"
+                }
+            },
+            enabled = key.isNotBlank()
+        ) { Text("API key save") }
+        Text(keyStatus.ifEmpty { if (vm.hasKey) "✅ Key save kora ache" else "Key deya nei" })
         OutlinedTextField(
             value = model,
-            onValueChange = { model = it },
+            onValueChange = {
+                model = it
+                vm.setModelName(it)
+            },
             label = { Text("Model") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Uttor mukhe bolbe", Modifier.weight(1f))
-            Switch(checked = voiceReply, onCheckedChange = { voiceReply = it })
+            Switch(checked = voiceReply, onCheckedChange = {
+                voiceReply = it
+                vm.setVoiceReplyOn(it)
+            })
         }
         Row {
             listOf("bn-BD" to "Bangla", "en-US" to "English").forEach { (tag, label) ->
-                TextButton(onClick = { language = tag }) {
+                TextButton(onClick = {
+                    language = tag
+                    vm.setLanguage(tag)
+                }) {
                     Text(if (language == tag) "[$label]" else label)
                 }
             }
@@ -93,14 +123,11 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
             })
         }
         Text("Local command (Gemini-te jay na): sms porao, sms <number> <lekha>, call <number>, contact <naam>, torch on, battery, timer 5 min, open <app>")
-        Button(
-            onClick = {
-                vm.saveSettings(key, model, voiceReply, language)
-                onSaved()
-            },
-            enabled = vm.hasKey || key.isNotBlank()
-        ) { Text("Save") }
-        if (vm.hasKey) TextButton(onClick = { vm.deleteKey() }) { Text("API key delete") }
+        Button(onClick = { onSaved() }) { Text("Chat-e fire jan") }
+        if (vm.hasKey) TextButton(onClick = {
+            vm.deleteKey()
+            keyStatus = ""
+        }) { Text("API key delete") }
         TextButton(onClick = { vm.clearChat() }) { Text("Chat history delete") }
 
         HorizontalDivider()

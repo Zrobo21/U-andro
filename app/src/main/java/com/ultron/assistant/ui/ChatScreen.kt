@@ -1,5 +1,9 @@
 package com.ultron.assistant.ui
 
+import androidx.activity.compose.BackHandler
+import java.time.LocalTime
+import com.ultron.assistant.tools.Utilities
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.geometry.Offset
@@ -66,6 +70,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var showSettings by rememberSaveable { mutableStateOf(!vm.hasKey) }
     var showCommands by rememberSaveable { mutableStateOf(false) }
+    // The phone's back button returns to chat instead of closing the app.
+    BackHandler(enabled = showSettings || showCommands) {
+        showSettings = false
+        showCommands = false
+    }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         vm.permissionResult(it)
     }
@@ -149,13 +158,13 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 TextButton(onClick = {
                     showCommands = !showCommands
                     showSettings = false
-                }) { Text(if (showCommands) "Chat" else "Commands") }
+                }) { Text(if (showCommands) "Chat" else "★ Hub") }
                 TextButton(onClick = { showSettings = !showSettings }) {
                     Text(if (showSettings) "Chat" else "Settings")
                 }
             }
             if (showCommands && !showSettings) {
-                Commands(vm) { showCommands = false }
+                HubPanel(vm) { showCommands = false }
             } else if (showSettings) {
                 Settings(vm) { showSettings = false }
             } else {
@@ -176,6 +185,14 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
     val clipboard = LocalClipboardManager.current
     Column(modifier) {
         if (vm.messages.isEmpty()) {
+            val hour = LocalTime.now().hour
+            val greeting = when (hour) {
+                in 5..11 -> "Shuvo sokal"
+                in 12..16 -> "Shuvo dupur"
+                in 17..19 -> "Shuvo shondha"
+                else -> "Shuvo ratri"
+            }
+            Text("$greeting, boss!", style = MaterialTheme.typography.headlineMedium)
             listOf("torch on", "sms porao", "expense list", "timer 5 min").forEach {
                 TextButton(onClick = { vm.send(it) }, enabled = !vm.busy) { Text(it) }
             }
@@ -206,7 +223,7 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                         Text(
                             message.text.ifEmpty { "..." },
                             Modifier
-                                .clickable(enabled = !message.local) { clipboard.setText(AnnotatedString(message.text)) }
+                                .clickable(enabled = !message.local || message.text.startsWith("🧰")) { clipboard.setText(AnnotatedString(message.text)) }
                                 .padding(10.dp)
                         )
                     }
@@ -221,6 +238,14 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
         }
         if (vm.listening || vm.speaking) Waveform()
         status?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+        if (input.startsWith("/")) {
+            val typed = input.substringBefore(' ')
+            LazyRow {
+                items(Utilities.all.filter { it.example.startsWith(typed) }) { utility ->
+                    TextButton(onClick = { input = utility.example }) { Text(utility.example) }
+                }
+            }
+        }
         vm.notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (vm.handsFree || vm.speaking || vm.listening) {
@@ -231,7 +256,7 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
             OutlinedTextField(
                 value = input,
                 onValueChange = { input = it },
-                placeholder = { Text("Likhun...") },
+                placeholder = { Text("Likhun, ba / diye tool") },
                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                 maxLines = 4,
                 shape = RoundedCornerShape(28.dp),

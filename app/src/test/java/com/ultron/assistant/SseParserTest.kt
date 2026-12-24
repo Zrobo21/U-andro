@@ -1,5 +1,7 @@
 package com.ultron.assistant
 
+import com.ultron.assistant.tools.Hub
+import com.ultron.assistant.tools.Utilities
 import com.ultron.assistant.tools.LocalCommands
 import com.ultron.assistant.data.ftsQuery
 import com.ultron.assistant.model.SseParser
@@ -41,6 +43,23 @@ class SseParserTest {
         assertEquals("my_vault", LocalCommands.parse("vault dekhao")?.tool)
         assertEquals("my_call", LocalCommands.parse("call vai")?.tool)
         assertEquals("OTP ••••", LocalCommands.maskCodes("OTP 482913"))
+    }
+
+    @Test
+    fun everyUtilityExampleWorks() {
+        Utilities.all.forEach {
+            assertFalse(it.name, Utilities.run(it.example).startsWith("Format:"))
+        }
+        assertEquals("300", Utilities.run("/percent 15 2000"))
+        assertEquals("... --- ...", Utilities.run("/morse sos"))
+        assertEquals("123", Utilities.run("/en ১২৩"))
+        assertEquals(Utilities.all.size, Utilities.all.map { it.name }.distinct().size)
+    }
+
+    @Test
+    fun hubHasFiftyUniqueEntries() {
+        assertTrue(Hub.items.size >= 50)
+        assertEquals(Hub.items.size, Hub.items.map { it.label }.distinct().size)
     }
 
     @Test

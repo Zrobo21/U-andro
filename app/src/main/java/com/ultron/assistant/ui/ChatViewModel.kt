@@ -1,5 +1,8 @@
 package com.ultron.assistant.ui
 
+import com.ultron.assistant.tools.HubItem
+import com.ultron.assistant.tools.Live
+import com.ultron.assistant.tools.Utilities
 import com.ultron.assistant.tools.convert
 import com.ultron.assistant.tools.LocalCommands
 import com.ultron.assistant.tools.LocalCommand
@@ -93,12 +96,28 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     val voiceReply: Boolean get() = store.voiceReply
     val speechLanguage: String get() = store.speechLanguage
 
-    fun saveSettings(apiKey: String, model: String, voiceReply: Boolean, language: String) {
-        if (apiKey.isNotBlank()) store.saveApiKey(apiKey.trim())
-        store.model = model.trim().ifEmpty { DEFAULT_MODEL }
-        store.voiceReply = voiceReply
-        store.speechLanguage = language
+    /** Saves and reads back, so a failure is visible instead of silent. */
+    fun saveKey(apiKey: String): Boolean {
+        val clean = apiKey.trim()
+        val saved = runCatching {
+            store.saveApiKey(clean)
+            store.apiKey() == clean
+        }.getOrDefault(false)
         hasKey = store.apiKey() != null
+        return saved
+    }
+
+    fun setModelName(name: String) {
+        store.model = name.trim().ifEmpty { DEFAULT_MODEL }
+    }
+
+    fun setVoiceReplyOn(on: Boolean) {
+        store.voiceReply = on
+        if (!on && speaking) voice.stop()
+    }
+
+    fun setLanguage(tag: String) {
+        store.speechLanguage = tag
     }
 
     fun deleteKey() {
@@ -186,6 +205,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun send(text: String) {
         if (busy || text.isBlank()) return
+        val word = text.trim().substringBefore(' ').removePrefix("/").lowercase()
+        if (text.trim().startsWith("/") && word in Live.names) {
+            live(text.trim(), word)
+            return
+        }
+        if (text.trim().startsWith("/")) {
+            messages.add(ChatMessage(true, text.trim(), local = true))
+            messages.add(ChatMessage(false, "🧰 " + Utilities.run(text.trim()), local = true))
+            return
+        }
         val command = LocalCommands.parse(text)
         if (command != null) {
             runLocal(text.trim(), command)
@@ -227,6 +256,36 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     busy = false
                     confirmation = null
                 }
+            }
+        }
+    }
+
+    fun openHub(item: HubItem) {
+        when {
+            item.target.startsWith("/") -> send(item.target)
+            item.target.startsWith("https://") -> runner.run("open_url", JSONObject().put("url", item.target))
+            // Only opens the dialer; the user presses call.
+            else -> runner.run("dial", JSONObject().put("number", item.target))
+        }
+    }
+
+    private fun live(text: String, name: String) {
+        messages.add(ChatMessage(true, text, local = true))
+        val replyAt = messages.size
+        messages.add(ChatMessage(false, "", local = true))
+        busy = true
+        job = viewModelScope.launch {
+            val self = currentCoroutineContext().job
+            try {
+                val arg = text.substringAfter(' ', "").trim()
+                val result = withContext(Dispatchers.IO) { Live.run(name, arg) }
+                messages[replyAt] = ChatMessage(false, "🧰 $result", local = true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                messages[replyAt] = ChatMessage(false, "Ana gelo na. Internet ar banan check korun.", isError = true, local = true)
+            } finally {
+                if (job === self) busy = false
             }
         }
     }
