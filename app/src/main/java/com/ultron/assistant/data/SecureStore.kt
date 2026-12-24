@@ -38,6 +38,10 @@ class SecureStore(context: Context) {
         get() = prefs.getBoolean("app_lock", false)
         set(value) = prefs.edit().putBoolean("app_lock", value).apply()
 
+    var session: Long
+        get() = prefs.getLong("session", 1L)
+        set(value) = prefs.edit().putLong("session", value).apply()
+
     fun saveApiKey(apiKey: String) {
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
         val encrypted = cipher.doFinal(apiKey.toByteArray())

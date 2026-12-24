@@ -1,5 +1,6 @@
 package com.ultron.assistant
 
+import com.ultron.assistant.data.Backup
 import com.ultron.assistant.tools.Hub
 import com.ultron.assistant.tools.Utilities
 import com.ultron.assistant.tools.LocalCommands
@@ -60,6 +61,13 @@ class SseParserTest {
     fun hubHasFiftyUniqueEntries() {
         assertTrue(Hub.items.size >= 50)
         assertEquals(Hub.items.size, Hub.items.map { it.label }.distinct().size)
+    }
+
+    @Test
+    fun backupNeedsTheRightPassword() {
+        val sealed = Backup.seal("hello".toByteArray(), "secret1")
+        assertEquals("hello", String(Backup.open(sealed, "secret1")))
+        assertTrue(runCatching { Backup.open(sealed, "wrong12") }.isFailure)
     }
 
     @Test

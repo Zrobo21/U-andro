@@ -1,5 +1,7 @@
 package com.ultron.assistant.ui
 
+import com.ultron.assistant.tools.Reminders
+import com.ultron.assistant.data.Backup
 import com.ultron.assistant.tools.HubItem
 import com.ultron.assistant.tools.Live
 import com.ultron.assistant.tools.Utilities
@@ -60,7 +62,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private var permission: CompletableDeferred<Boolean>? = null
 
     val messages = mutableStateListOf<ChatMessage>().apply {
-        if (store.autoDelete) database.clearChat()
+        if (store.autoDelete) database.clearAllChats()
+        val ids = database.sessions().map { it.first }
+        database.session = if (store.session in ids) store.session else ids.firstOrNull() ?: database.newSession()
         addAll(database.messages())
     }
     var hasKey by mutableStateOf(store.apiKey() != null)
@@ -118,6 +122,71 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLanguage(tag: String) {
         store.speechLanguage = tag
+    }
+
+    var chats by mutableStateOf(database.sessions())
+        private set
+    var currentChat by mutableStateOf(database.session)
+        private set
+
+    fun refreshChats() {
+        chats = database.sessions()
+    }
+
+    fun openChat(id: Long) {
+        stop()
+        database.session = id
+        store.session = id
+        currentChat = id
+        messages.clear()
+        messages.addAll(database.messages())
+    }
+
+    fun newChat() {
+        openChat(database.newSession())
+        refreshChats()
+    }
+
+    fun deleteChat(id: Long) {
+        stop()
+        database.deleteSession(id)
+        if (id == currentChat) {
+            openChat(database.sessions().firstOrNull()?.first ?: database.newSession())
+        }
+        refreshChats()
+    }
+
+    var backupStatus by mutableStateOf("")
+        private set
+
+    fun backup(uri: Uri, password: String) = backupWork("✅ Backup save holo") {
+        val bytes = Backup.export(database, store, password)
+        val output = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+            ?: throw IOException("File khola jay ni")
+        output.use { it.write(bytes) }
+    }
+
+    fun restore(uri: Uri, password: String) = backupWork("✅ Data ferot elo") {
+        val app = getApplication<Application>()
+        Backup.restore(database, store, readLimited(uri), password)
+            .forEach { Reminders.schedule(app, it) }
+    }
+
+    private fun backupWork(done: String, work: () -> Unit) {
+        if (busy) return
+        if (backupStatus.endsWith("...")) return
+        backupStatus = "Cholchhe..."
+        viewModelScope.launch {
+            backupStatus = try {
+                withContext(Dispatchers.IO) { work() }
+                refreshChats()
+                done
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "❌ Holo na. Password ar file check korun."
+            }
+        }
     }
 
     fun deleteKey() {

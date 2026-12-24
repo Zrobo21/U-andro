@@ -11,33 +11,84 @@ data class Reminder(val id: Long, val at: Long, val text: String)
 
 /** Chat history, memory (full-text search), reminders and the audit log. */
 class Database private constructor(context: Context) :
-    SQLiteOpenHelper(context, "ultron.db", null, 1) {
+    SQLiteOpenHelper(context, "ultron.db", null, 2) {
+
+    var session = 1L
+
+    private fun addSessions(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE session(id INTEGER PRIMARY KEY AUTOINCREMENT)")
+        db.execSQL("INSERT INTO session(id) VALUES(1)")
+        db.execSQL("ALTER TABLE chat ADD COLUMN session INTEGER DEFAULT 1")
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE chat(id INTEGER PRIMARY KEY, from_user INTEGER, text TEXT)")
         db.execSQL("CREATE VIRTUAL TABLE memory USING fts4(text, tokenize=unicode61)")
         db.execSQL("CREATE TABLE reminder(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, text TEXT)")
         db.execSQL("CREATE TABLE audit(id INTEGER PRIMARY KEY, at INTEGER, entry TEXT)")
+        addSessions(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) addSessions(db)
+    }
 
     fun addMessage(message: ChatMessage) {
         val values = ContentValues().apply {
             put("from_user", if (message.fromUser) 1 else 0)
             put("text", message.text)
+            put("session", session)
         }
         writableDatabase.insert("chat", null, values)
     }
 
     fun messages(): List<ChatMessage> = readableDatabase
-        .rawQuery("SELECT from_user, text FROM chat ORDER BY id DESC LIMIT 100", null)
+        .rawQuery("SELECT from_user, text FROM chat WHERE session=$session ORDER BY id DESC LIMIT 100", null)
         .use { c ->
             buildList { while (c.moveToNext()) add(ChatMessage(c.getInt(0) == 1, c.getString(1))) }
         }.reversed()
 
     fun clearChat() {
+        writableDatabase.delete("chat", "session=$session", null)
+    }
+
+    fun exportChats(): List<List<ChatMessage>> = sessions().reversed().map { (id, _) ->
+        readableDatabase.rawQuery("SELECT from_user, text FROM chat WHERE session=$id ORDER BY id", null).use { c ->
+            buildList { while (c.moveToNext()) add(ChatMessage(c.getInt(0) == 1, c.getString(1))) }
+        }
+    }
+
+    fun allNotes(): List<String> = readableDatabase.rawQuery("SELECT text FROM memory", null).use { c ->
+        buildList { while (c.moveToNext()) add(c.getString(0)) }
+    }
+
+    fun importChat(messages: List<ChatMessage>) {
+        val previous = session
+        session = newSession()
+        messages.forEach { addMessage(it) }
+        session = previous
+    }
+
+    fun clearAllChats() {
         writableDatabase.delete("chat", null, null)
+    }
+
+    /** Newest first; the title is the first thing the user wrote. */
+    fun sessions(): List<Pair<Long, String>> = readableDatabase
+        .rawQuery(
+            "SELECT s.id, (SELECT text FROM chat WHERE session=s.id AND from_user=1 ORDER BY id LIMIT 1) " +
+                "FROM session s ORDER BY s.id DESC",
+            null
+        )
+        .use { c ->
+            buildList { while (c.moveToNext()) add(c.getLong(0) to (c.getString(1) ?: "Notun chat")) }
+        }
+
+    fun newSession(): Long = writableDatabase.insert("session", "id", ContentValues())
+
+    fun deleteSession(id: Long) {
+        writableDatabase.delete("chat", "session=$id", null)
+        writableDatabase.delete("session", "id=$id", null)
     }
 
     fun remember(text: String) {

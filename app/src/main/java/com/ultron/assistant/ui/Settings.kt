@@ -1,5 +1,7 @@
 package com.ultron.assistant.ui
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -123,6 +125,28 @@ fun Settings(vm: ChatViewModel, onSaved: () -> Unit) {
             })
         }
         Text("Local command (Gemini-te jay na): sms porao, sms <number> <lekha>, call <number>, contact <naam>, torch on, battery, timer 5 min, open <app>")
+        var password by remember { mutableStateOf("") }
+        val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {
+            if (it != null && password.length >= 6) vm.backup(it, password)
+        }
+        val loader = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
+            if (it != null && password.length >= 6) vm.restore(it, password)
+        }
+        HorizontalDivider()
+        Text("Backup: chat, memory, reminder, khoroch, habit. API key ar vault thake na. Password bhule gele file khulbe na.")
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = { Text("Backup password (6+)") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { saver.launch("ultron-backup.ulb") }, enabled = password.length >= 6) { Text("Backup") }
+            Button(onClick = { loader.launch(arrayOf("*/*")) }, enabled = password.length >= 6) { Text("Restore") }
+        }
+        Text(vm.backupStatus)
         Button(onClick = { onSaved() }) { Text("Chat-e fire jan") }
         if (vm.hasKey) TextButton(onClick = {
             vm.deleteKey()

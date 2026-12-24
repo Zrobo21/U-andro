@@ -1,5 +1,6 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.animation.core.RepeatMode
@@ -41,17 +42,24 @@ fun Avatar(listening: Boolean, speaking: Boolean, thinking: Boolean) {
 
 @Composable
 private fun Face(eye: Color, mouth: Float, glow: Float) {
-    Canvas(Modifier.size(68.dp)) {
+    Canvas(Modifier.size(76.dp)) {
         val w = size.width
-        drawCircle(Brush.radialGradient(listOf(eye.copy(alpha = 0.55f * glow), Color.Transparent)))
-        drawCircle(eye.copy(alpha = glow), radius = w * 0.46f, style = Stroke(w * 0.035f))
-        drawCircle(Color(0xFF141428), radius = w * 0.40f)
-        drawCircle(eye.copy(alpha = glow), radius = w * 0.08f, center = Offset(w * 0.33f, w * 0.40f))
-        drawCircle(eye.copy(alpha = glow), radius = w * 0.08f, center = Offset(w * 0.67f, w * 0.40f))
-        drawRect(
-            eye,
-            topLeft = Offset(w * 0.33f, w * 0.66f),
-            size = Size(w * 0.34f, w * (0.04f + 0.14f * mouth))
+        // Sphere: light from the top left, shadow underneath.
+        drawOval(Color.Black.copy(alpha = 0.4f), Offset(w * 0.18f, w * 0.88f), Size(w * 0.64f, w * 0.12f))
+        drawCircle(
+            Brush.radialGradient(
+                listOf(Color(0xFFB9A8FF), Color(0xFF45309C), Color(0xFF0B0620)),
+                center = Offset(w * 0.34f, w * 0.28f),
+                radius = w * 0.7f
+            ),
+            radius = w * 0.42f
         )
+        rotate(-25f + 50f * (1f - glow)) {
+            drawOval(eye, Offset(0f, w * 0.34f), Size(w, w * 0.32f), style = Stroke(w * 0.025f))
+        }
+        drawCircle(eye.copy(alpha = glow), radius = w * 0.065f, center = Offset(w * 0.36f, w * 0.42f))
+        drawCircle(eye.copy(alpha = glow), radius = w * 0.065f, center = Offset(w * 0.64f, w * 0.42f))
+        drawRect(eye, Offset(w * 0.38f, w * 0.64f), Size(w * 0.24f, w * (0.03f + 0.11f * mouth)))
+        drawCircle(Color.White.copy(alpha = 0.55f), radius = w * 0.05f, center = Offset(w * 0.30f, w * 0.22f))
     }
 }

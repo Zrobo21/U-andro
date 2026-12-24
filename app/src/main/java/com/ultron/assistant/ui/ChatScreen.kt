@@ -1,5 +1,9 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.draw.shadow
 import androidx.activity.compose.BackHandler
 import java.time.LocalTime
 import com.ultron.assistant.tools.Utilities
@@ -69,9 +73,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun ChatScreen(vm: ChatViewModel = viewModel()) {
     var showSettings by rememberSaveable { mutableStateOf(!vm.hasKey) }
+    var showChats by rememberSaveable { mutableStateOf(false) }
     var showCommands by rememberSaveable { mutableStateOf(false) }
     // The phone's back button returns to chat instead of closing the app.
-    BackHandler(enabled = showSettings || showCommands) {
+    BackHandler(enabled = showSettings || showCommands || showChats) {
+        showChats = false
         showSettings = false
         showCommands = false
     }
@@ -105,8 +111,13 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         if (isDark) listOf(Color(0xFF1B1040), Color(0xFF080812), Color(0xFF04141C))
         else listOf(Color(0xFFEDE7FF), Color(0xFFFFFFFF), Color(0xFFE3F7FF))
     )
+    val turn = remember { Animatable(0f) }
+    LaunchedEffect(showChats, showCommands, showSettings) {
+        turn.snapTo(35f)
+        turn.animateTo(0f, tween(350))
+    }
     Scaffold(
-        modifier = Modifier.background(night).drawBehind {
+        modifier = Modifier.background(night).floor3d().drawBehind {
             // Soft static glows: no animation, so no extra battery use.
             listOf(Offset(0f, size.height * 0.15f) to Color(0xFF7C4DFF), Offset(size.width, size.height * 0.75f) to Color(0xFF00E5FF))
                 .forEach { (at, color) ->
@@ -123,6 +134,10 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         var dragged by remember { mutableStateOf(0f) }
         Column(
             Modifier
+                .graphicsLayer {
+                    rotationY = turn.value
+                    cameraDistance = 12f * density
+                }
                 .fillMaxSize()
                 .pointerInput(Unit) {
                     // Swipe right: commands. Swipe left: settings. Opposite swipe: back to chat.
@@ -144,26 +159,31 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(vm.listening, vm.speaking, vm.busy)
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     "ULTRON",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        brush = Brush.horizontalGradient(if (isDark) listOf(Color(0xFF59E1FF), Color(0xFFC08BFF))
-                            else listOf(Color(0xFF00658A), Color(0xFF5B3FD1))),
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        brush = Brush.verticalGradient(listOf(Color(0xFF59E1FF), Color(0xFF7C4DFF))),
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 4.sp
-                    ),
-                    modifier = Modifier.weight(1f)
+                        letterSpacing = 6.sp
+                    )
                 )
-                TextButton(onClick = {
-                    showCommands = !showCommands
-                    showSettings = false
-                }) { Text(if (showCommands) "Chat" else "★ Hub") }
-                TextButton(onClick = { showSettings = !showSettings }) {
-                    Text(if (showSettings) "Chat" else "Settings")
-                }
             }
-            if (showCommands && !showSettings) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val inChat = !showChats && !showCommands && !showSettings
+                fun go(chats: Boolean, hub: Boolean, settings: Boolean) {
+                    showChats = chats
+                    showCommands = hub
+                    showSettings = settings
+                }
+                Button3D("Chat", selected = inChat) { go(false, false, false) }
+                Button3D("History", selected = showChats) { go(true, false, false) }
+                Button3D("Hub", selected = showCommands) { go(false, true, false) }
+                Button3D("⚙", selected = showSettings) { go(false, false, true) }
+            }
+            if (showChats && !showCommands && !showSettings) {
+                Chats(vm) { showChats = false }
+            } else if (showCommands && !showSettings) {
                 HubPanel(vm) { showCommands = false }
             } else if (showSettings) {
                 Settings(vm) { showSettings = false }
@@ -184,24 +204,14 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
     }
     val clipboard = LocalClipboardManager.current
     Column(modifier) {
-        if (vm.messages.isEmpty()) {
-            val hour = LocalTime.now().hour
-            val greeting = when (hour) {
-                in 5..11 -> "Shuvo sokal"
-                in 12..16 -> "Shuvo dupur"
-                in 17..19 -> "Shuvo shondha"
-                else -> "Shuvo ratri"
-            }
-            Text("$greeting, boss!", style = MaterialTheme.typography.headlineMedium)
-            listOf("torch on", "sms porao", "expense list", "timer 5 min").forEach {
-                TextButton(onClick = { vm.send(it) }, enabled = !vm.busy) { Text(it) }
-            }
-        }
         LazyColumn(
             state = list,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (vm.messages.isEmpty()) {
+                item { Dashboard(vm) }
+            }
             items(vm.messages) { message ->
                 Box(
                     Modifier.fillMaxWidth(),
@@ -209,7 +219,9 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                 ) {
                     val colors = MaterialTheme.colorScheme
                     Card(
-                        modifier = Modifier.animateContentSize(),
+                        modifier = Modifier
+                            .animateContentSize()
+                            .shadow(12.dp, RoundedCornerShape(22.dp), spotColor = Color(0xFF59E1FF)),
                         shape = RoundedCornerShape(22.dp),
                         border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color(0x9959E1FF), Color(0x66C08BFF)))),
                         colors = CardDefaults.cardColors(
