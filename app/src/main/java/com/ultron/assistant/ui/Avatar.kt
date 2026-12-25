@@ -25,7 +25,7 @@ import kotlin.math.sqrt
 
 /** A rotating 3D sphere of particles. It spins and pulses faster while active. */
 @Composable
-fun Orb(modifier: Modifier, active: Boolean, accent: Color = Color(0xFF59E1FF), count: Int = 180) {
+fun Orb(modifier: Modifier, active: Boolean, accent: Color = Color(0xFF59E1FF), count: Int = 180, spin: Float = 0f) {
     val points = remember(count) {
         (0 until count).map { i ->
             val y = 1f - 2f * (i + 0.5f) / count
@@ -56,8 +56,9 @@ fun Orb(modifier: Modifier, active: Boolean, accent: Color = Color(0xFF59E1FF), 
         }
         points.forEachIndexed { i, (x, y, z) ->
             val pulse = if (active) 1f + 0.12f * sin(angle * 6f + i * 0.3f) else 1f
-            val rx = x * cos(angle) - z * sin(angle)
-            val rz = x * sin(angle) + z * cos(angle)
+            val turned = angle + spin
+            val rx = x * cos(turned) - z * sin(turned)
+            val rz = x * sin(turned) + z * cos(turned)
             val ry = y * cos(0.45f) - rz * sin(0.45f)
             val depth = y * sin(0.45f) + rz * cos(0.45f)
             val scale = 3f / (3f + depth)
@@ -72,8 +73,9 @@ fun Orb(modifier: Modifier, active: Boolean, accent: Color = Color(0xFF59E1FF), 
 }
 
 @Composable
-fun Avatar(listening: Boolean, speaking: Boolean, thinking: Boolean) {
+fun Avatar(listening: Boolean, speaking: Boolean, thinking: Boolean, master: Boolean = false) {
     val accent = when {
+        master -> Color(0xFFFFD54F)
         listening -> Color(0xFF40C4FF)
         thinking -> Color(0xFFFFC107)
         speaking -> Color(0xFFFF6BD6)

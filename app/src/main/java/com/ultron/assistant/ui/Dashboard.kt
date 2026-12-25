@@ -1,5 +1,11 @@
 package com.ultron.assistant.ui
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +44,7 @@ fun Dashboard(vm: ChatViewModel) {
         "✉  SMS" to "sms porao",
         "💰  Khoroch" to "expense list"
     )
+    var spin by remember { mutableStateOf(0f) }
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -46,7 +53,12 @@ fun Dashboard(vm: ChatViewModel) {
             Modifier
                 .size(230.dp)
                 .clip(CircleShape)
-                .clickable { vm.micTapped() },
+                .clickable { vm.micTapped() }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { _, amount -> spin += amount / 150f }
+                },
+            spin = spin,
+            accent = if (vm.master) Color(0xFFFFD54F) else Color(0xFF59E1FF),
             active = vm.listening || vm.busy || vm.speaking
         )
         Text("$greeting, boss", style = MaterialTheme.typography.headlineSmall)

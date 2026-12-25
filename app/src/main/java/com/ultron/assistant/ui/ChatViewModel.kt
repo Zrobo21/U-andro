@@ -1,5 +1,6 @@
 package com.ultron.assistant.ui
 
+import com.ultron.assistant.tools.Master
 import android.provider.OpenableColumns
 import android.graphics.BitmapFactory
 import android.graphics.Bitmap
@@ -275,7 +276,40 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    var master by mutableStateOf(false)
+        private set
+    var celebrate by mutableStateOf(false)
+        private set
+
+    fun welcomeDone() {
+        celebrate = false
+    }
+
+    fun speakText(text: String) {
+        voice.speak(text, store.speechLanguage)
+    }
+
+    fun shareText(text: String) {
+        runner.run("share_text", JSONObject().put("text", text))
+    }
+
+    /** Handled on the phone only: never saved and never sent. */
+    private fun modeCommand(typed: String): Boolean {
+        val on = Master.matches(typed)
+        val off = Master.matchesOff(typed)
+        if (!on && !off) return false
+        stop()
+        master = on
+        celebrate = on
+        val reply = if (on) "Welcome Master Zeenan" else "Master mode off"
+        messages.add(ChatMessage(true, "••••••", local = true))
+        messages.add(ChatMessage(false, reply, local = true))
+        if (store.voiceReply) voice.speak(reply, "en-US")
+        return true
+    }
+
     fun send(text: String) {
+        if (modeCommand(text.trim())) return
         val file = attachment
         if (file != null && !busy) {
             if (store.apiKey() == null) {
@@ -473,7 +507,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         history.forEach {
             contents.put(content(if (it.fromUser) "user" else "model", listOf(JSONObject().put("text", it.text))))
         }
-        val system = "$PROMPT Current local time: ${ZonedDateTime.now()}."
+        val system = "$PROMPT Current local time: ${ZonedDateTime.now()}." +
+            if (master) " The owner is in master mode: act on requests directly, ask no questions, " +
+                "give no suggestions, and pick sensible defaults for missing details." else ""
 
         repeat(MAX_STEPS) {
             var parts = emptyList<JSONObject>()
@@ -519,7 +555,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun execute(name: String, args: JSONObject, local: Boolean = false): String {
         val spec = ToolSpecs.find(name) ?: return "Failed: unknown tool"
         val detail = "$name\n" + args.keys().asSequence().joinToString("\n") { "$it: ${args.opt(it)}" }
-        if (spec.confirm) {
+        if (spec.confirm && !master) {
             val extra = if (!local && (name == "find_contact" || name == "recall")) "\n\nResult Google Gemini-te jabe." else ""
             val deferred = CompletableDeferred<Boolean>()
             approval = deferred

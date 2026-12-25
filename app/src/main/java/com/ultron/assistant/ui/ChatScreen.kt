@@ -143,10 +143,10 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 .padding(12.dp)
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Avatar(vm.listening, vm.speaking, vm.busy)
+                Avatar(vm.listening, vm.speaking, vm.busy, vm.master)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "U L T R O N",
+                    if (vm.master) "M A S T E R" else "U L T R O N",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Light
                 )
@@ -183,6 +183,9 @@ fun ChatScreen(vm: ChatViewModel = viewModel()) {
                 Button3D("Setup", Modifier.weight(1f), showSettings) { go(false, false, true) }
             }
         }
+    }
+    if (vm.celebrate) {
+        Welcome { vm.welcomeDone() }
     }
 }
 
@@ -234,6 +237,13 @@ private fun Chat(vm: ChatViewModel, modifier: Modifier) {
                         )
                     }
                 }
+            }
+        }
+        val reply = vm.messages.lastOrNull()
+        if (reply != null && !reply.fromUser && !reply.local && reply.text.isNotEmpty() && !vm.busy) {
+            Row {
+                TextButton(onClick = { vm.speakText(reply.text) }) { Text("🔊 Shono") }
+                TextButton(onClick = { vm.shareText(reply.text) }) { Text("↗ Share") }
             }
         }
         val status = when {
